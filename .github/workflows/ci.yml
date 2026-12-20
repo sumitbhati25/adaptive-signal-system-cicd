@@ -1,4 +1,4 @@
-name: Backend CI
+name: Backend CI/CD
 
 on:
   push:
@@ -43,3 +43,23 @@ jobs:
           tags: |
             ${{ secrets.DOCKERHUB_USERNAME }}/adaptive-signal-backend:latest
             ${{ secrets.DOCKERHUB_USERNAME }}/adaptive-signal-backend:${{ github.sha }}
+
+  deploy:
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+
+    steps:
+      - name: Deploy backend to AWS EC2
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          script: |
+            docker pull ${{ secrets.DOCKERHUB_USERNAME }}/adaptive-signal-backend:latest
+            docker stop adaptive-signal-api || true
+            docker rm adaptive-signal-api || true
+            docker run -d --name adaptive-signal-api --restart unless-stopped \
+              -p 5000:5000 \
+              ${{ secrets.DOCKERHUB_USERNAME }}/adaptive-signal-backend:latest
